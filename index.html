@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Student Analysis</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; font-family: Arial, sans-serif; }
+  body { background: #f4f6f8; color: #333; padding: 20px; }
+  header { background: #1e3a8a; color: #fff; padding: 20px; border-radius: 8px; margin-bottom: 20px; }
+  header h1 { font-size: 24px; margin-bottom: 6px; }
+  header p { font-size: 14px; opacity: 0.9; }
+
+  .toolbar { margin-bottom: 20px; }
+  button { background: #1e3a8a; color: #fff; border: none; padding: 8px 14px; border-radius: 6px; cursor: pointer; font-size: 13px; margin-right: 8px; }
+  button:hover { background: #2a4db5; }
+  button.secondary { background: #64748b; }
+  button.secondary:hover { background: #475569; }
+  button.danger { background: #dc2626; }
+  button.danger:hover { background: #b91c1c; }
+  input, select { padding: 6px 10px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 13px; margin-right: 8px; }
+
+  .card { background: #fff; border: 1px solid #e2e8f0; border-radius: 8px; padding: 16px; margin-bottom: 16px; box-shadow: 0 1px 3px rgba(0,0,0,0.05); }
+  .card h2 { font-size: 16px; margin-bottom: 12px; color: #1e293b; }
+
+  table { width: 100%; border-collapse: collapse; margin-bottom: 12px; font-size: 13px; }
+  th { background: #f8fafc; text-align: left; padding: 8px; border-bottom: 1px solid #e2e8f0; font-weight: 700; color: #475569; cursor: pointer; }
+  td { padding: 8px; border-bottom: 1px solid #f1f5f9; }
+  tr:hover { background: #f8fafc; }
+
+  .badge { padding: 2px 8px; border-radius: 12px; font-size: 11px; font-weight: 700; color: #fff; }
+  .badge-A-plus,.badge-A { background: #15803d; }
+  .badge-B-plus,.badge-B { background: #0ea5e9; }
+  .badge-C { background: #ca8a04; }
+  .badge-D { background: #c2410c; }
+  .badge-F { background: #dc2626; }
+
+  .hidden { display: none !important; }
+  .flex { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+  .flex > * { flex: 1; min-width: 160px; }
+  .mono { font-family: monospace; }
+
+  .modal { position: fixed; inset: 0; background: rgba(0,0,0,0.5); display: none; align-items: center; justify-content: center; z-index: 100; }
+  .modal-content { background: #fff; padding: 24px; border-radius: 8px; width: 420px; max-width: 90%; max-height: 85vh; overflow-y: auto; }
+  .modal-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
+  .close-btn { background: none; border: none; font-size: 22px; cursor: pointer; color: #64748b; }
+  .form-row { margin-bottom: 12px; }
+  .form-row label { display: block; font-size: 12px; margin-bottom: 4px; color: #475569; }
+  .form-row input { width: 100%; }
+
+  .summary-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; margin-bottom: 16px; }
+  .summary-item { background: #f8fafc; padding: 12px; border-radius: 6px; border: 1px solid #e2e8f0; text-align: center; }
+  .summary-item .val { font-size: 20px; font-weight: 800; color: #1e3a8a; display: block; }
+  .summary-item .lbl { font-size: 11px; color: #64748b; text-transform: uppercase; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Student Analysis System</h1>
+  <p>Simple student performance dashboard &mdash; standard library only</p>
+</header>
+
+<div class="toolbar flex">
+  <input type="text" id="searchInput" placeholder="Search by name or ID...">
+  <select id="gradeFilter">
+    <option value="ALL">All Grades</option>
+    <option value="A+">Grade A+</option>
+    <option value="A">Grade A</option>
+    <option value="B+">Grade B+</option>
+    <option value="B">Grade B</option>
+    <option value="C">Grade C</option>
+    <option value="D">Grade D</option>
+    <option value="F">Grade F</option>
+  </select>
+  <button onclick="loadData()">Refresh</button>
+  <button onclick="openAddModal()">+ Add Student</button>
+  <a href="/api/export"><button class="secondary">Export CSV</button></a>
+</div>
+
+<div id="weakBanner" class="card hidden" style="border-left: 4px solid #dc2626;">
+  <strong style="color:#dc2626;">Weak Subjects:</strong> <span id="weakSubjects"></span>
+</div>
+
+<div class="card">
+  <div class="summary-grid" id="kpiGrid"></div>
+</div>
+
+<div class="card">
+  <h2>Student Records (<span id="rowCount">0</span>)</h2>
+  <div style="overflow-x:auto;">
+  <table>
+    <thead>
+      <tr>
+        <th onclick="sortBy('Student_ID')">ID</th>
+        <th onclick="sortBy('Name')">Student Name</th>
+        <th onclick="sortBy('Math')" style="text-align:right">Math</th>
+        <th onclick="sortBy('Science')" style="text-align:right">Science</th>
+        <th onclick="sortBy('English')" style="text-align:right">English</th>
+        <th onclick="sortBy('History')" style="text-align:right">History</th>
+        <th onclick="sortBy('Computer_Science')" style="text-align:right">Comp Sci</th>
+        <th onclick="sortBy('Total')" style="text-align:right">Total</th>
+        <th onclick="sortBy('Average')" style="text-align:right">Avg</th>
+        <th onclick="sortBy('Grade')" style="text-align:center">Grade</th>
+        <th style="text-align:center">Actions</th>
+      </tr>
+    </thead>
+    <tbody id="tableBody"></tbody>
+  </table>
+  </div>
+</div>
+
+<div id="addModal" class="modal">
+  <div class="modal-content" id="modalContent">
+    <div class="modal-header">
+      <strong>Add New Student</strong>
+      <button class="close-btn" onclick="closeModal()">&times;</button>
+    </div>
+    <form id="addForm" onsubmit="submitAddStudent(event)">
+      <div class="form-row"><label>Student ID</label><input type="text" id="n_id" placeholder="e.g. S121" required></div>
+      <div class="form-row"><label>Full Name</label><input type="text" id="n_name" placeholder="e.g. John Doe" required></div>
+      <div class="form-row"><label>Mathematics</label><input type="number" id="n_math" min="0" max="100" step="0.1" required></div>
+      <div class="form-row"><label>Science</label><input type="number" id="n_science" min="0" max="100" step="0.1" required></div>
+      <div class="form-row"><label>English</label><input type="number" id="n_english" min="0" max="100" step="0.1" required></div>
+      <div class="form-row"><label>History</label><input type="number" id="n_history" min="0" max="100" step="0.1" required></div>
+      <div class="form-row"><label>Computer Science</label><input type="number" id="n_cs" min="0" max="100" step="0.1" required></div>
+      <div id="addError" style="color:#dc2626; font-size:12px; margin-bottom:8px;"></div>
+      <button type="submit">Save Student</button>
+      <button type="button" class="secondary" onclick="closeModal()">Cancel</button>
+    </form>
+  </div>
+</div>
+
+<script>
+var data = null;
+var sortCol = 'Average';
+var sortDir = 'desc';
+
+function esc(s) {
+  return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+function loadData() {
+  fetch('/api/overview')
+    .then(function (r) { return r.json(); })
+    .then(function (d) {
+      if (!d.success) throw new Error(d.error);
+      data = d;
+      render();
+    })
+    .catch(function (e) { alert('Failed to load data: ' + e.message); });
+}
+
+function gradeBadge(grade) {
+  return '<span class="badge badge-' + esc(grade.replace('+', '-plus')) + '">' + esc(grade) + '</span>';
+}
+
+function render() {
+  if (!data) return;
+  var s = data.statistics;
+
+  document.getElementById('kpiGrid').innerHTML =
+    '<div class="summary-item"><span class="val">' + (s.total_students || 0) + '</span><span class="lbl">Students</span></div>' +
+    '<div class="summary-item"><span class="val">' + (s.mean || 0).toFixed(1) + '%</span><span class="lbl">Class Mean</span></div>' +
+    '<div class="summary-item"><span class="val">' + (s.median || 0).toFixed(1) + '%</span><span class="lbl">Median</span></div>' +
+    '<div class="summary-item"><span class="val">' + (s.max || 0).toFixed(1) + '%</span><span class="lbl">Highest</span></div>' +
+    '<div class="summary-item"><span class="val">' + (s.min || 0).toFixed(1) + '%</span><span class="lbl">Lowest</span></div>' +
+    '<div class="summary-item"><span class="val">' + (s.std_dev || 0).toFixed(1) + '</span><span class="lbl">Std Dev</span></div>';
+
+  var weak = data.weak_subjects || [];
+  var banner = document.getElementById('weakBanner');
+  if (weak.length > 0) {
+    banner.classList.remove('hidden');
+    document.getElementById('weakSubjects').textContent =
+      weak.map(function (w) { return w.subject + ' (' + w.average + '%)'; }).join(', ');
+  } else {
+    banner.classList.add('hidden');
+  }
+
+  var q = document.getElementById('searchInput').value.toLowerCase().trim();
+  var g = document.getElementById('gradeFilter').value;
+  var rows = (data.students || []).filter(function (r) {
+    var mq = r.Name.toLowerCase().indexOf(q) !== -1 || r.Student_ID.toLowerCase().indexOf(q) !== -1;
+    var mg = (g === 'ALL') || (r.Grade === g);
+    return mq && mg;
+  });
+
+  rows.sort(function (a, b) {
+    var va = a[sortCol], vb = b[sortCol];
+    if (typeof va === 'string') {
+      return sortDir === 'asc' ? va.localeCompare(vb) : vb.localeCompare(va);
+    }
+    return sortDir === 'asc' ? va - vb : vb - va;
+  });
+
+  document.getElementById('rowCount').textContent = rows.length;
+
+  if (rows.length === 0) {
+    document.getElementById('tableBody').innerHTML =
+      '<tr><td colspan="11" style="text-align:center;color:#94a3b8;padding:24px;">No students match your search.</td></tr>';
+    return;
+  }
+
+  document.getElementById('tableBody').innerHTML = rows.map(function (r) {
+    return '<tr>' +
+      '<td class="mono" style="font-weight:700">' + esc(r.Student_ID) + '</td>' +
+      '<td style="font-weight:600">' + esc(r.Name) + '</td>' +
+      '<td style="text-align:right">' + r.Math + '</td>' +
+      '<td style="text-align:right">' + r.Science + '</td>' +
+      '<td style="text-align:right">' + r.English + '</td>' +
+      '<td style="text-align:right">' + r.History + '</td>' +
+      '<td style="text-align:right">' + r.Computer_Science + '</td>' +
+      '<td style="text-align:right;font-weight:700">' + r.Total + '</td>' +
+      '<td style="text-align:right">' + Number(r.Average).toFixed(2) + '%</td>' +
+      '<td style="text-align:center">' + gradeBadge(r.Grade) + '</td>' +
+      '<td style="text-align:center;white-space:nowrap">' +
+        '<button onclick="viewStudent(\'' + esc(r.Student_ID) + '\')" style="background:none;border:none;color:#1e3a8a;cursor:pointer;font-size:12px">View</button>' +
+        '<button onclick="deleteStudent(\'' + esc(r.Student_ID) + '\')" class="danger" style="padding:4px 8px;font-size:11px">Delete</button>' +
+      '</td>' +
+    '</tr>';
+  }).join('');
+}
+
+function sortBy(col) {
+  if (sortCol === col) sortDir = (sortDir === 'asc') ? 'desc' : 'asc';
+  else { sortCol = col; sortDir = 'desc'; }
+  render();
+}
+
+function viewStudent(sid) {
+  fetch('/api/student/' + encodeURIComponent(sid))
+    .then(function (r) { return r.json(); })
+    .then(function (d) {
+      if (!d.success) { alert(d.error); return; }
+      var s = d.student;
+      var rows = d.breakdown.map(function (b) {
+        var color = b.marks >= 40 ? '#15803d' : '#dc2626';
+        return '<tr><td>' + esc(b.subject) + '</td>' +
+               '<td style="text-align:right;font-weight:700">' + b.marks + ' / 100</td>' +
+               '<td style="text-align:center;color:' + color + ';font-weight:700">' + esc(b.status) + '</td></tr>';
+      }).join('');
+
+      document.getElementById('modalContent').innerHTML =
+        '<div class="modal-header"><strong>Report Card</strong>' +
+        '<button class="close-btn" onclick="closeModal()">&times;</button></div>' +
+        '<h3 style="margin-bottom:6px">' + esc(s.Name) + '</h3>' +
+        '<p style="font-size:12px;color:#64748b;margin-bottom:14px">ID: ' + esc(s.Student_ID) +
+        ' &middot; Total: ' + s.Total + '/500 &middot; Average: ' + Number(s.Average).toFixed(2) +
+        '% &middot; Grade: ' + esc(s.Grade) + '</p>' +
+        '<table><thead><tr><th>Subject</th><th style="text-align:right">Marks</th>' +
+        '<th style="text-align:center">Status</th></tr></thead><tbody>' + rows + '</tbody></table>' +
+        '<p style="margin-top:12px;font-weight:700;color:' +
+        (d.academic_status === 'PASSED' ? '#15803d' : '#dc2626') + '">' + esc(d.academic_status) + '</p>' +
+        '<button style="margin-top:16px" onclick="closeModal()">Close</button>';
+
+      document.getElementById('addModal').style.display = 'flex';
+    });
+}
+
+function deleteStudent(sid) {
+  if (!confirm('Delete student ' + sid + '?')) return;
+  fetch('/api/student/' + encodeURIComponent(sid), { method: 'DELETE' })
+    .then(function (r) { return r.json(); })
+    .then(function (d) {
+      if (!d.success) { alert(d.error); return; }
+      loadData();
+    });
+}
+
+function openAddModal() {
+  document.getElementById('addForm').reset();
+  document.getElementById('addError').textContent = '';
+  document.getElementById('addModal').style.display = 'flex';
+}
+
+function closeModal() {
+  document.getElementById('addModal').style.display = 'none';
+}
+
+function submitAddStudent(e) {
+  e.preventDefault();
+  var payload = {
+    Student_ID: document.getElementById('n_id').value.trim(),
+    Name: document.getElementById('n_name').value.trim(),
+    Math: document.getElementById('n_math').value,
+    Science: document.getElementById('n_science').value,
+    English: document.getElementById('n_english').value,
+    History: document.getElementById('n_history').value,
+    Computer_Science: document.getElementById('n_cs').value
+  };
+  fetch('/api/student', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload)
+  })
+    .then(function (r) { return r.json(); })
+    .then(function (d) {
+      if (!d.success) { document.getElementById('addError').textContent = d.error; return; }
+      closeModal();
+      loadData();
+    })
+    .catch(function (err) { document.getElementById('addError').textContent = err.message; });
+}
+
+document.getElementById('searchInput').addEventListener('input', render);
+document.getElementById('gradeFilter').addEventListener('change', render);
+
+document.addEventListener('DOMContentLoaded', loadData);
+</script>
+</body>
+</html>
